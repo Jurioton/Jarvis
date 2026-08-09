@@ -13,10 +13,8 @@ so irrelevant files (images, binaries, etc.) don't trigger work.
 import time
 import logging
 from pathlib import Path
-
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler, FileSystemEvent
-
 from knowledge.config import load_config, KnowledgeConfig
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
