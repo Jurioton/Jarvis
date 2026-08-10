@@ -41,7 +41,10 @@ class VectorStore:
         self.config = config
         self._model = SentenceTransformer(config.embedding_model)
         self._client = chromadb.PersistentClient(path=str(config.chroma_dir))
-        self._collection = self._client.get_or_create_collection(_COLLECTION_NAME)
+        self._collection = self._client.get_or_create_collection(
+            _COLLECTION_NAME,
+            metadata={"hnsw:space": "cosine"},
+        )
 
     def add_chunks(self, chunks: list[Chunk]) -> None:
         """Embeds and upserts chunks into the collection. No-op on empty list."""

@@ -2,9 +2,8 @@
 knowledge/watcher.py
 
 Watches the configured folders for file create/modify/delete events.
-For now, on any relevant event, it just logs the event -- once the
-extractor/chunker/embedder pipeline exists (next steps), this will call
-that pipeline instead of just printing.
+On any relevant event, calls the indexer pipeline (extract -> chunk ->
+embed -> store) to keep the vector store in sync with the filesystem.
 
 Only reacts to files whose extension is in config.allowed_extensions,
 so irrelevant files (images, binaries, etc.) don't trigger work.
@@ -13,9 +12,13 @@ so irrelevant files (images, binaries, etc.) don't trigger work.
 import time
 import logging
 from pathlib import Path
+
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler, FileSystemEvent
+
 from knowledge.config import load_config, KnowledgeConfig
+from knowledge.store import VectorStore
+from knowledge.indexer import index_file, remove_file
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("knowledge.watcher")
@@ -24,9 +27,10 @@ logger = logging.getLogger("knowledge.watcher")
 class IndexEventHandler(FileSystemEventHandler):
     """Reacts to filesystem events for files with allowed extensions."""
 
-    def __init__(self, config: KnowledgeConfig):
+    def __init__(self, config: KnowledgeConfig, store: VectorStore):
         super().__init__()
         self.config = config
+        self.store = store
 
     def _is_relevant(self, path: str) -> bool:
         return Path(path).suffix in self.config.allowed_extensions
@@ -56,22 +60,22 @@ class IndexEventHandler(FileSystemEventHandler):
                 self._reindex(event.dest_path)
 
     def _reindex(self, path: str):
-        # Placeholder -- will call extract -> chunk -> embed -> store
-        # once those modules exist (next steps).
-        logger.info(f"  -> would re-index: {path}")
+        count = index_file(Path(path), self.config, self.store)
+        logger.info(f"  -> indexed {path}: {count} chunks")
 
     def _remove_from_index(self, path: str):
-        # Placeholder -- will call the vector store's delete-by-source
-        # once the store module exists.
-        logger.info(f"  -> would remove from index: {path}")
+        remove_file(Path(path), self.store)
+        logger.info(f"  -> removed from index: {path}")
 
 
-def start_watching(config: KnowledgeConfig | None = None):
+def start_watching(config: KnowledgeConfig | None = None, store: VectorStore | None = None):
     """Starts watching all configured folders. Blocks until Ctrl+C."""
     if config is None:
         config = load_config()
+    if store is None:
+        store = VectorStore(config)
 
-    event_handler = IndexEventHandler(config)
+    event_handler = IndexEventHandler(config, store)
     observer = Observer()
 
     for folder in config.indexed_folders:
